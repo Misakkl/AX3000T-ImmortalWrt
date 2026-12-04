@@ -183,15 +183,15 @@ scp root@192.168.31.1:/tmp/bak/*.bin ./
 本仓库的 U-Boot 在 Release 里，两个文件：
 
 ```
-bl2-mt7981_ax3000t_2025_md5-xxxxxxxx.bin
-fip-mt7981_ax3000t_2025-Yuzhii-dhcpd-fixed-parts_md5-xxxxxxxx.bin
+bl2-mt7981_ax3000t_an8855_2025_md5-xxxxxxxx.bin
+fip-mt7981_ax3000t_an8855_2025-Yuzhii-dhcpd-fixed-parts_md5-xxxxxxxx.bin
 ```
 
-> **先确认硬件版本。** AX3000T 有新旧两批，交换机芯片不同：
-> - 老批次：MT7531 → 用 `BOARD=ax3000t`
-> - 新批次：AN8855 → 需改成 `BOARD=ax3000t_an8855` 重新编译
->
-> 不确定就先刷 MT7531 版试，网口异常再换。
+> **本仓库按 AN8855 交换机（新批次硬件）编译**，产物文件名带 `an8855`。
+> 如果你的机器是早期 MT7531 批次，把 `build-uboot.yml` 里的
+> `BOARD=ax3000t_an8855` 改成 `BOARD=ax3000t` 重新编译即可。
+> 两个变体的分区表完全一致（都是 `112m(ubi)`），只差交换机驱动，
+> 刷错不会变砖，但网口会异常。
 
 ```bash
 scp bl2-*.bin fip-*.bin root@192.168.31.1:/tmp/
