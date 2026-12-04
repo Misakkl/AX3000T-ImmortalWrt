@@ -1,4 +1,4 @@
-name: Build DHCP U-Boot (mt7981)
+name: Build DHCP U-Boot (AX3000T)
 
 permissions:
   contents: write
