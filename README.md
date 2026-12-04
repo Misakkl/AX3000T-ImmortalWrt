@@ -178,6 +178,52 @@ scp root@192.168.31.1:/tmp/bak/*.bin ./
 
 ---
 
+### 第 1.5 步：先获得一个带 mtd 的系统
+
+刷 U-Boot 需要 **`mtd` 命令**和**可写的 bootloader 分区**，
+小米原厂固件两者都不具备。所以中间必须有一个 OpenWrt 类系统。
+
+> 为什么不能直接刷本仓库固件？
+> 本仓库固件是 **ubootmod 布局**，需要先把 U-Boot 换掉才能装。
+> 这是先有鸡还是先有蛋的问题，所以中间要垫一个固件。
+
+两条路，按你的现状选：
+
+#### 路径 A：机器上已经是 OpenWrt/ImmortalWrt/Kwrt（最省事）
+
+比如已经刷过 Kwrt 或别的 OpenWrt 衍生版，直接：
+
+```bash
+# 装 mtd-rw（提供 insmod mtd-rw）
+opkg install kmod-mtd-rw      # apk 系统则 apk add kmod-mtd-rw
+insmod mtd-rw i_want_a_brick=1
+```
+
+然后直接跳到 **第 2 步**。
+
+#### 路径 B：机器还是小米原厂固件
+
+解锁 SSH 后先刷一个 **stock 布局**的 OpenWrt 固件（不改分区）：
+
+1. 在官方 OpenWrt 下载页，找 AX3000T 的 **stock 布局** sysupgrade 镜像
+   （文件名里通常是 `xiaomi_mi-router-ax3000t`，**不带** `ubootmod`）
+2. 解锁 SSH 后 `sysupgrade` 刷入：
+
+```bash
+# 把镜像传到路由器
+scp openwrt-*-xiaomi_mi-router-ax3000t-squashfs-sysupgrade.bin root@192.168.31.1:/tmp/
+ssh root@192.168.31.1
+sysupgrade -n /tmp/openwrt-*-xiaomi_mi-router-ax3000t-squashfs-sysupgrade.bin
+```
+
+3. 重启后系统地址会变（OpenWrt 官方默认 `192.168.1.1`，本仓库 `10.10.14.1`），
+   按实际登录，再装 `mtd-rw`，进入第 2 步
+
+> ⚠️ **这一步刷的必须是 stock 布局**，不能是本仓库的 ubootmod 固件——
+> ubootmod 固件在旧 U-Boot 下装不上。
+
+---
+
 ### 第 2 步：刷 U-Boot
 
 本仓库的 U-Boot 在 Release 里，两个文件：
