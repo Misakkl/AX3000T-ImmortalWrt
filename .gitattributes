@@ -5,5 +5,9 @@
 files/etc/**    text eol=lf
 feeds.conf.default text eol=lf
 
+# 配置文件也必须是 LF：workflow 里用 grep -qxF 做精确匹配，
+# CRLF 会让行尾多出 \r 导致匹配失败，校验误报。
+config/*.config text eol=lf
+
 # 但 Windows 批处理必须保持 CRLF
 *.bat           text eol=crlf
