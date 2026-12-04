@@ -30,6 +30,34 @@ if [ ! -d "package/luci-theme-vantage" ]; then
 fi
 
 # ------------------------------------------------------------------
+# 1.1) LuCI 应用：NFC WiFi 同步（作者 Misakkl）
+#      https://github.com/Misakkl/luci-app-nfc-wifi
+#      把当前 WiFi 的 SSID/密码写入 AX3000T 板载 FM11NT082C NFC 标签
+#
+#      硬件前提（已核实）：
+#        - AX3000T DTS 有 &i2c0 + nfc@57 (compatible = "nt082c")
+#        - 内核 CONFIG_I2C / I2C_CHARDEV / I2C_MT65XX 均为内置
+#      软件依赖：i2c-tools（提供 i2ctransfer），已写进 config
+#
+#      钉 commit 保证可复现，升级时改 NFC_COMMIT 即可
+# ------------------------------------------------------------------
+NFC_COMMIT="def9241"
+if [ ! -d "package/luci-app-nfc-wifi" ]; then
+	mkdir -p package
+	git clone https://github.com/Misakkl/luci-app-nfc-wifi /tmp/nfc-src
+	cd /tmp/nfc-src && git checkout "$NFC_COMMIT" && cd - >/dev/null
+	# 包目录只需 Makefile + htdocs + root，其余文档不进编译
+	cp -r /tmp/nfc-src/. package/luci-app-nfc-wifi/
+	rm -rf package/luci-app-nfc-wifi/.git
+	rm -rf /tmp/nfc-src
+	# 防御：确保脚本可执行（若仓库权限位再次被改坏，这里兜住）
+	P=package/luci-app-nfc-wifi/root
+	chmod 0755 "$P/etc/init.d/nfc-wifi-sync" "$P/usr/sbin/nfc-wifi-sync" 2>/dev/null || true
+	chmod 0755 "$P/etc/uci-defaults/90-nfc-wifi" "$P/etc/hotplug.d/iface/99-nfc-wifi" 2>/dev/null || true
+	echo "已加入 luci-app-nfc-wifi @ $NFC_COMMIT"
+fi
+
+# ------------------------------------------------------------------
 # 2) 本仓库自带的本地包（目前为空占位，放自己的 ipk/源码目录用）
 # ------------------------------------------------------------------
 if [ -d "$GITHUB_WORKSPACE/package/local" ]; then
