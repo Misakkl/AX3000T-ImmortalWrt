@@ -83,28 +83,123 @@ immortalwrt-mediatek-filogic-YYYYMMDD-xiaomi_mi-router-ax3000t-ubootmod-squashfs
 
 ## 刷机
 
-### 1. 刷 U-Boot（只需一次）
+> ⚠️ **刷机有风险。** 全程不要断电，刷 U-Boot 前务必先备份分区。
+> 建议备一根 USB-TTL 串口线（CH340/CP2102），刷坏时可拆机救回。
 
-本仓库同时编译 MTK DHCP U-Boot，产物在 Release 里，文件名形如：
+---
+
+### 第 0 步：解锁 SSH（原厂固件必做）
+
+小米原厂固件不开放 SSH，必须先解锁。**AX3000T 的解锁依赖固件漏洞，
+新固件已修复，所以要先降级。**
+
+#### 0.1 降级到 1.0.47
+
+用小米官方「路由器修复工具」刷入 `1.0.47` 版本固件：
+
+1. 下载小米路由器修复工具和 1.0.47 固件
+2. 关闭 Windows 防火墙（**否则收不到刷机请求**）
+3. 修复工具选好固件 → 按提示操作：
+   - 断开路由器电源
+   - 网线连接电脑和路由器 **LAN 口**
+   - 用卡针顶住 **reset** 不放
+   - 插上电源，等约 8 秒指示灯**快速闪烁**时松开 reset
+   - 工具自动开始恢复
+4. 恢复完成后重新上电，进后台确认版本已降级
+
+#### 0.2 用 stok 漏洞开启 SSH
+
+登录后台（`http://192.168.31.1`），从浏览器地址栏取出 `;stok=` 后面那串值。
+
+把下面命令里的 `<STOK>` 替换成实际值，逐条执行。
+**成功时返回 `{"code":0}`**，其它值说明 stok 或 IP 填错了。
+
+```bash
+# 1) 打开 SSH 开关
+curl -X POST "http://192.168.31.1/cgi-bin/luci/;stok=<STOK>/api/misystem/arn_switch" \
+  -d "open=1&model=1&level=%0Anvram%20set%20ssh_en%3D1%0A"
+
+# 2) 提交 nvram
+curl -X POST "http://192.168.31.1/cgi-bin/luci/;stok=<STOK>/api/misystem/arn_switch" \
+  -d "open=1&model=1&level=%0Anvram%20commit%0A"
+
+# 3) 把 dropbear 的 channel 改成 debug（让 SSH 无视未初始化状态）
+curl -X POST "http://192.168.31.1/cgi-bin/luci/;stok=<STOK>/api/misystem/arn_switch" \
+  -d "open=1&model=1&level=%0Ased%20-i%20's%2Fchannel%3D.*%2Fchannel%3D%22debug%22%2Fg'%20%2Fetc%2Finit.d%2Fdropbear%0A"
+
+# 4) 启动 dropbear
+curl -X POST "http://192.168.31.1/cgi-bin/luci/;stok=<STOK>/api/misystem/arn_switch" \
+  -d "open=1&model=1&level=%0A%2Fetc%2Finit.d%2Fdropbear%20start%0A"
+
+# 5) 清空 root 密码
+curl -X POST "http://192.168.31.1/cgi-bin/luci/;stok=<STOK>/api/misystem/arn_switch" \
+  -d "open=1&model=1&level=%0Apasswd%20-d%20root%0A"
+```
+
+> ⚠️ **这样开启的 SSH 是临时的，重启就失效。** 所以接着要先把固件刷好，
+> 在 OpenWrt 里再固化。
+
+#### 0.3 登录
+
+```bash
+ssh root@192.168.31.1      # 密码为空，直接回车
+```
+
+---
+
+### 第 1 步：备份分区（非常重要）
+
+```bash
+# 先看分区表
+cat /proc/mtd
+
+# 备份关键分区到 /tmp
+mkdir -p /tmp/bak
+for p in BL2 FIP u-boot-env Factory bdinfo; do
+    n=$(echo $p | tr 'A-Z' 'a-z')
+    dd if=/dev/mtdblock$(grep ""$p"" /proc/mtd | sed 's/mtd\([0-9]*\).*/\1/') \
+       of=/tmp/bak/$n.bin bs=128k 2>/dev/null
+done
+sha256sum /tmp/bak/*.bin
+```
+
+**立刻下载到电脑**（`/tmp` 重启就没了）：
+
+```bash
+scp root@192.168.31.1:/tmp/bak/*.bin ./
+```
+
+> `Factory` 分区含**无线校准数据**，丢了这个分区 WiFi 就废了，务必保存。
+
+---
+
+### 第 2 步：刷 U-Boot
+
+本仓库的 U-Boot 在 Release 里，两个文件：
 
 ```
 bl2-mt7981_ax3000t_2025_md5-xxxxxxxx.bin
 fip-mt7981_ax3000t_2025-Yuzhii-dhcpd-fixed-parts_md5-xxxxxxxx.bin
 ```
 
-**前置条件**：设备上必须已有 ImmortalWrt/OpenWrt 系统（原厂固件没有 ssh/mtd）。
-
-1. 先解锁 SSH（小米原厂需走官方流程）
-2. 刷一个 ImmortalWrt 固件（本仓库产物即可，先不扩容）
-3. 通过 SSH 写入 U-Boot：
+> **先确认硬件版本。** AX3000T 有新旧两批，交换机芯片不同：
+> - 老批次：MT7531 → 用 `BOARD=ax3000t`
+> - 新批次：AN8855 → 需改成 `BOARD=ax3000t_an8855` 重新编译
+>
+> 不确定就先刷 MT7531 版试，网口异常再换。
 
 ```bash
-scp bl2-*.bin fip-*.bin root@10.10.14.1:/tmp/
-ssh root@10.10.14.1
-cat /proc/mtd                    # 确认分区名
-insmod mtd-rw i_want_a_brick=1   # 解锁分区写入
+scp bl2-*.bin fip-*.bin root@192.168.31.1:/tmp/
+ssh root@192.168.31.1
+
+# 解锁分区写入
+insmod mtd-rw i_want_a_brick=1
+
+# 两个分区都要写
 mtd write /tmp/bl2-*.bin BL2
 mtd write /tmp/fip-*.bin FIP
+
+# 校验
 mtd verify /tmp/bl2-*.bin BL2
 mtd verify /tmp/fip-*.bin FIP
 reboot
@@ -113,23 +208,27 @@ reboot
 > ⚠️ **`bl2` 和 `fip` 是两个独立文件，fip 里不含 bl2，必须都刷。**
 > 只刷 fip 会因 BL2 版本不匹配而无法启动。
 
-### 2. 进 U-Boot Web
+---
 
-1. 断电，网线接 **LAN 口**
-2. 按住 reset 不放，再插电源
-3. 白灯闪几下转红灯时松手
-4. 电脑设静态 IP `192.168.1.2/24`
-5. 浏览器打开 `http://192.168.1.1`
+### 第 3 步：进 U-Boot Web 恢复界面
 
-### 3. 刷固件
+1. 断电，网线接路由器 **LAN 口**
+2. 按住 **reset** 不放，再插电源
+3. 白灯闪几下后转**红灯**时松手
+4. 电脑网卡设静态 IP `192.168.1.2/24`
+5. 浏览器打开 **http://192.168.1.1**
 
-在 U-Boot Web 上传 `*squashfs-sysupgrade.itb`，等待约 2 分钟自动重启。
-完成后进 **http://10.10.14.1**。
+> U-Boot 的 `192.168.1.1` 是 bootloader 自带地址，与固件的 `10.10.14.1` 无关。
 
-> ⚠️ 刷 U-Boot 风险高，刷坏后普通方法救不回来。建议先备好 USB-TTL 串口线，
-> 用 [MTK UARTBOOT](https://github.com/981213/mtk_uartboot) 做 ramboot 兜底。
-> 刷之前务必在 Web UI 备份 BL2 和 FIP 分区。
+---
 
+### 第 4 步：刷固件
+
+在 U-Boot Web 里上传本仓库的 `*squashfs-sysupgrade.itb`，等待约 2 分钟自动重启。
+
+完成后访问 **http://10.10.14.1**，首次登录无密码。
+
+> 进系统后建议立刻 `passwd` 设置 root 密码。
 
 ---
 
