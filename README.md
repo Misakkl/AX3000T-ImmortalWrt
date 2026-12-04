@@ -93,6 +93,11 @@ immortalwrt-mediatek-filogic-YYYYMMDD-xiaomi_mi-router-ax3000t-ubootmod-squashfs
 小米原厂固件不开放 SSH，必须先解锁。**AX3000T 的解锁依赖固件漏洞，
 新固件已修复，所以要先降级。**
 
+> 参考资料：
+> [小米AX3000T刷入OpenWrt](https://evergarden.top/posts/46bd59d5.html)、
+> [AX3000T 开启 SSH](https://blog.mikus.ink/posts/%E5%B0%8F%E7%B1%B3ax3000t)
+> —— 均为第三方笔记，步骤以实机为准。
+
 #### 0.1 降级到 1.0.47
 
 用小米官方「路由器修复工具」刷入 `1.0.47` 版本固件：
